@@ -5,7 +5,7 @@ See [the desktop build and acceptance guide](README.zh.md) for the complete Win7
 The repository root retains the CSGClaw upstream directory layout and sources.
 Win7 changes live here and are applied to an ignored build tree, rather than moving or duplicating application directories.
 The imported CSGClaw commit, Codex commit, patch digests and previously verified runtime digests are recorded in `sources.lock.json`.
-The current CSGClaw baseline is upstream `main` at `e2f911ca2c13de7cd7142e2182c495c06c2774f6` (2026-12-01).
+The current CSGClaw baseline is upstream `main` at `0c1d28311756614939112f14a543980fefaa715f` (2026-12-01).
 HTTP OpenCSG login and its regression tests come directly from upstream PR #787; no duplicate compatibility patch is applied.
 Unrelated local work in the original CSGClaw checkout is excluded.
 

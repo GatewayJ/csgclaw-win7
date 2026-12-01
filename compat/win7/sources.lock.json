@@ -1,7 +1,7 @@
 {
   "csgclaw": {
     "repository": "https://github.com/OpenCSGs/csgclaw.git",
-    "commit": "e2f911ca2c13de7cd7142e2182c495c06c2774f6"
+    "commit": "0c1d28311756614939112f14a543980fefaa715f"
   },
   "codex": {
     "repository": "https://github.com/openai/codex.git",
@@ -20,7 +20,7 @@
     "inherited-job.patch": "bfe4416dcd80d8830fcdaa2c89e37509a4717a26905b775af57ff19d127fc903",
     "windows-workflows.patch": "bd9fcbcbb04cdbe8da6b88e8ec9551cac95b13b5a4f4790bf1c09ec45b222508",
     "upstream-sync.patch": "551745a0b59605d407b4124ec2664f00e5f963d73189528685e7e28999fc8236",
-    "win7-tls.patch": "3bca70b371bf63878e61967bae46b54f3cdaba4f6882007be68ed0299b0fc3f3",
+    "win7-tls.patch": "9a52c642ff440bfae5ef62602e9071e90accff7c8893ff796430d71137af3a62",
     "feishu-tls.patch": "421e72fb6e4d466f4fc364d13707b5f0689d6d759fafe554a2e8ab9d1f1fd378",
     "browser-startup-win7.patch": "74b4298720195649ba193f4ef6036526e0e68e0b192b4d98d05787f86f96cc82"
   },

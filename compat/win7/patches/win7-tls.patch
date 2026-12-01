@@ -1,9 +1,10 @@
 diff --git a/internal/mcp/remote.go b/internal/mcp/remote.go
 --- a/internal/mcp/remote.go
 +++ b/internal/mcp/remote.go
-@@ -13,7 +13,8 @@
+@@ -13,8 +13,9 @@
  	"time"
  
+ 	"csgclaw/internal/auth"
  	"csgclaw/internal/mcpschema"
  	"csgclaw/internal/opencsgmcp"
 +	_ "csgclaw/internal/win7httptrust"

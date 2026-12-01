@@ -5,7 +5,7 @@ See [the desktop build and acceptance guide](README.zh.md) for the complete Win7
 The repository root retains the CSGClaw upstream directory layout and sources.
 Win7 changes live here and are applied to an ignored build tree, rather than moving or duplicating application directories.
 The imported CSGClaw commit, Codex commit, patch digests and previously verified runtime digests are recorded in `sources.lock.json`.
-The current CSGClaw baseline is upstream `v0.11.0` at `fef2c5133068954f15da2c2d440d1349ff1b196f` (2026-11-20).
+The current CSGClaw baseline is upstream `main` at `e2f911ca2c13de7cd7142e2182c495c06c2774f6` (2026-12-01).
 HTTP OpenCSG login and its regression tests come directly from upstream PR #787; no duplicate compatibility patch is applied.
 Unrelated local work in the original CSGClaw checkout is excluded.
 
@@ -47,7 +47,7 @@ The backend records the application version, source commit and build time.
 The installer also includes Feishu CLI `1.0.97`, rebuilt from its checksum-pinned official source with the same Win7 Go SDK, and its pinned Skills.
 The connector imports this verified local package before trying an online download, so first connection does not depend on GitHub access or an incompatible ordinary Windows CLI.
 The backend uses the `+local` suffix to preserve the upstream custom-install guard.
-The desktop application reports version `0.11.0`.
+The default desktop build reports version `0.12.0-beta.4`, with the source commit identifying the build snapshot.
 
 ## Merge future CSGClaw updates
 

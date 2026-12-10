@@ -23,6 +23,8 @@ REQUIRED = {
     'resources/backend/csgclaw/bin/csgclaw.exe',
     'resources/backend/csgclaw/bin/csgclaw-cli.exe',
     'resources/backend/csgclaw/bin/codex.exe',
+    'resources/backend/csgclaw/bin/dsh-offline.zip',
+    'resources/backend/csgclaw/bin/dsh-offline.sha256',
     'resources/backend/csgclaw/bin/winpty.dll',
     'resources/backend/csgclaw/bin/winpty-agent.exe',
     '使用说明.zh.md',

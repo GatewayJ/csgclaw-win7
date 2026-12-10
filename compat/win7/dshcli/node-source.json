@@ -1,0 +1,13 @@
+{
+  "version": "24.21.0",
+  "source": "https://github.com/factfinding/dsh-win7/tree/dsh-v0.2.2-rc.5-win7.3/win7-fixes/node/v24.21.0",
+  "installer": {
+    "url": "https://github.com/factfinding/dsh-win7/releases/download/dsh-v0.2.2-rc.5-win7.3/deepseek-harness-0.2.2-rc.5.3-win7-x64-unsigned.exe",
+    "sha256": "f7617846aa6db98628380e0468c26f9d4ebf6492fb4dc64cab07aef9405f1d62",
+    "archive_path": "$PLUGINSDIR/app-64.7z"
+  },
+  "files": {
+    "bin/node.exe": "d3ea10471c12cffbedcb8332646a8a55f8da8789663dc55070356638d5bc00cf",
+    "LICENSE": "5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace"
+  }
+}

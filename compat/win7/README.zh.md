@@ -4,7 +4,12 @@
 
 CSGClaw 业务源码保留在仓库原有目录，Win7 专用构建、补丁和测试集中在 `compat/win7`。
 通过专用入口构建安装包后，用户双击 `Setup.exe` 安装，再从桌面快捷方式打开 CSGClaw。
-本轮范围是 Electron 桌面壳、Go 服务和 Codex；DSH/Node 引擎仍单列适配。
+Win7 安装包包含 Electron 桌面壳、Go 服务、Codex，以及可通过运行时管理页面离线启用的 DSH。
+
+构建时以 npm 锁文件准备 DSH 依赖，并从固定发行物提取适配 Win7 的 Node.js 24.21.0。
+构建机用 7-Zip 解包，并校验发行物和提取文件的 SHA-256。
+用户点击安装时，CSGClaw 先验证随包启动器，再为当前用户启用它；该过程无需 npm 或连接软件源。
+Node 补丁来源、版本和校验值见 `dshcli/node-source.json`。
 
 ## 仓库结构
 

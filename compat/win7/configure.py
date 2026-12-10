@@ -53,6 +53,24 @@ def main():
             if target.exists():
                 raise ValueError('Win7 overlay conflicts with upstream: ' + str(target.relative_to(SOURCE)))
             shutil.copy2(original, target)
+    dsh = SOURCE / 'internal/dshcli'
+    for original in (COMPAT / 'dshcli').glob('bundled*.go.in'):
+        target = dsh / original.stem
+        if target.exists():
+            raise ValueError('Win7 DSH overlay conflicts with upstream: ' + str(target.relative_to(SOURCE)))
+        shutil.copy2(original, target)
+    replace(dsh / 'installer.go',
+            '\tnodeRuntime, err := i.resolveNodeRuntime(ctx, installRoot, report)',
+            '\tif info, handled, err := i.installBundledDSH(ctx, installRoot, report); handled || err != nil {\n'
+            '\t\treturn info, err\n'
+            '\t}\n'
+            '\tnodeRuntime, err := i.resolveNodeRuntime(ctx, installRoot, report)')
+    replace(dsh / 'provider.go',
+            'func (p Provider) resolvePath() (string, error) {\n',
+            'func (p Provider) resolvePath() (string, error) {\n'
+            '\tif path, err := p.activatedBundledDSH(); path != "" || err != nil {\n'
+            '\t\treturn path, err\n'
+            '\t}\n')
     for original in (COMPAT / 'go').glob('*.go'):
         target = SOURCE / 'internal/runtime/codex' / original.name
         if target.exists():

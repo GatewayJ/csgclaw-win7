@@ -99,12 +99,13 @@ jobs:
             .cache/compat-ci/downloads
             .cache/win7/electron/*.zip
             .cache/win7/connectors/*.tar.gz
-          key: compat-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('compat/win7/sources.lock.json', 'compat/win7/ci-lock.json') }}
+            .cache/win7/dsh-node
+          key: compat-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('compat/win7/sources.lock.json', 'compat/win7/ci-lock.json', 'compat/win7/dshcli/node-source.json') }}
       - name: Install NSIS compiler for Win7 cross-build
         if: ${{ matrix.target == 'win7-amd64' }}
         run: |
           brew update
-          brew install nsis
+          brew install nsis sevenzip
           makensis -VERSION
       - name: Install Linux packaging tools
         if: ${{ startsWith(matrix.target, 'kylin-') }}

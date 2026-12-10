@@ -31,9 +31,10 @@ def compatibility_inputs():
     return [p for p in sorted(paths) if p.is_file() and '__pycache__' not in p.parts and 'tests' not in p.relative_to(COMPAT).parts]
 
 
-def write_distribution():
+def write_distribution(application=None):
     lock = json.loads((COMPAT / 'sources.lock.json').read_text())
-    application = ROOT / 'dist/win7/app/CSGClaw-win32-x64'
+    if application is None:
+        application = ROOT / 'dist/win7/app/CSGClaw-win32-x64'
     shutil.copy2(COMPAT / 'USER.zh.md', application / '使用说明.zh.md')
     inputs = compatibility_inputs()
     status = subprocess.check_output(['git', 'status', '--porcelain', '--', 'compat/win7'], cwd=ROOT, text=True)

@@ -1,0 +1,84 @@
+package dshcli
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+func TestActivateBundledDSHVerifiesBeforeActivating(t *testing.T) {
+	dir := t.TempDir()
+	archive := testBundledDSHArchive(t)
+	launcher := filepath.Join(archive.installDir(dir), "dsh.cmd")
+	var stages []string
+	report := func(p InstallProgress) { stages = append(stages, p.Stage) }
+	startupFailure := errors.New("unsupported Node runtime")
+	installer := Installer{
+		Run: func(_ context.Context, executable string, args ...string) ([]byte, error) {
+			if filepath.Base(executable) != "dsh.cmd" || !reflect.DeepEqual(args, []string{"--version"}) {
+				t.Fatalf("unexpected command: %s %v", executable, args)
+			}
+			if _, err := os.Stat(executable); err != nil {
+				t.Fatalf("missing staged launcher: %v", err)
+			}
+			return []byte(DefaultVersion), startupFailure
+		},
+	}
+	if _, err := installer.activateBundledDSH(t.Context(), archive, dir, report); !errors.Is(err, ErrVerificationFailed) {
+		t.Fatalf("failed probe error = %v", err)
+	}
+	if _, err := os.Stat(launcher); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("published launcher after failed probe: %v", err)
+	}
+	startupFailure = nil
+	stages = nil
+	info, err := installer.activateBundledDSH(t.Context(), archive, dir, report)
+	if err != nil || info.Path != launcher || info.Version != DefaultVersion {
+		t.Fatalf("activation = %+v, %v", info, err)
+	}
+	if _, err := os.Stat(launcher); err != nil {
+		t.Fatalf("verified launcher was not published: %v", err)
+	}
+	wantStages := []string{InstallStageLinking, InstallStageVerifying, InstallStageConfiguring}
+	if !reflect.DeepEqual(stages, wantStages) {
+		t.Fatalf("offline installation stages = %v, want %v", stages, wantStages)
+	}
+}
+
+func TestUnpackBundledDSHRejectsChangedArchive(t *testing.T) {
+	archive := testBundledDSHArchive(t)
+	if err := os.WriteFile(archive.path, []byte("changed archive"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := unpackBundledDSH(t.Context(), archive, t.TempDir()); err == nil || err.Error() != "bundled DSH checksum mismatch" {
+		t.Fatalf("unpack error = %v", err)
+	}
+}
+
+func testBundledDSHArchive(t *testing.T) bundledDSHArchive {
+	t.Helper()
+	var buffer bytes.Buffer
+	writer := zip.NewWriter(&buffer)
+	entry, err := writer.Create("dsh.cmd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entry.Write([]byte("fixture launcher")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "dsh-offline.zip")
+	if err := os.WriteFile(path, buffer.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return bundledDSHArchive{path: path, digest: fmt.Sprintf("%x", sha256.Sum256(buffer.Bytes()))}
+}

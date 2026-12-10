@@ -1,0 +1,192 @@
+package dshcli
+
+import (
+	"archive/zip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+)
+
+const bundledDSHName = "dsh-offline"
+
+type bundledDSHArchive struct {
+	path   string
+	digest string
+}
+
+func findBundledDSH(goos string) (bundledDSHArchive, error) {
+	if goos != "windows" {
+		return bundledDSHArchive{}, nil
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return bundledDSHArchive{}, fmt.Errorf("find bundled DSH: %w", err)
+	}
+	base := filepath.Join(filepath.Dir(exe), bundledDSHName)
+	path := base + ".zip"
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return bundledDSHArchive{}, nil
+	} else if err != nil {
+		return bundledDSHArchive{}, fmt.Errorf("inspect bundled DSH: %w", err)
+	}
+	raw, err := os.ReadFile(base + ".sha256")
+	if err != nil {
+		return bundledDSHArchive{}, fmt.Errorf("read bundled DSH checksum: %w", err)
+	}
+	digest := strings.TrimSpace(string(raw))
+	if decoded, err := hex.DecodeString(digest); err != nil || len(decoded) != sha256.Size {
+		return bundledDSHArchive{}, errors.New("invalid bundled DSH checksum")
+	}
+	return bundledDSHArchive{path: path, digest: strings.ToLower(digest)}, nil
+}
+
+func (a bundledDSHArchive) installDir(root string) string {
+	// A short versioned path stays within Win7 path-length constraints even
+	// when CSGClaw was installed under a long Program Files path.
+	return filepath.Join(root, "offline-"+a.digest[:16])
+}
+
+func (i Installer) installBundledDSH(ctx context.Context, installRoot string, report ProgressReporter) (Info, bool, error) {
+	archive, err := findBundledDSH(i.resolvedGOOS())
+	if err != nil || archive.path == "" {
+		return Info{}, false, err
+	}
+	info, err := i.activateBundledDSH(ctx, archive, installRoot, report)
+	if err == nil {
+		reportProgress(report, InstallStageCompleted, 0)
+	}
+	return info, true, err
+}
+
+func (i Installer) activateBundledDSH(ctx context.Context, archive bundledDSHArchive, installRoot string, report ProgressReporter) (Info, error) {
+	target := archive.installDir(installRoot)
+	launcher := filepath.Join(target, "dsh.cmd")
+	if _, err := validateExecutable(launcher); err == nil {
+		return i.verifyBundledDSH(ctx, launcher, report)
+	}
+	reportProgress(report, InstallStageLinking, 0)
+	stage, err := os.MkdirTemp(installRoot, ".offline-")
+	if err != nil {
+		return Info{}, fmt.Errorf("%w: create bundled DSH staging directory: %v", ErrInstallFailed, err)
+	}
+	defer os.RemoveAll(stage)
+	if err := unpackBundledDSH(ctx, archive, stage); err != nil {
+		return Info{}, fmt.Errorf("%w: extract bundled DSH: %v", ErrInstallFailed, err)
+	}
+	info, err := i.verifyBundledDSH(ctx, filepath.Join(stage, "dsh.cmd"), report)
+	if err != nil {
+		return Info{}, err
+	}
+	reportProgress(report, InstallStageConfiguring, 0)
+	if err := os.Rename(stage, target); err != nil {
+		if _, existingErr := validateExecutable(launcher); existingErr == nil {
+			return i.verifyBundledDSH(ctx, launcher, report)
+		}
+		return Info{}, fmt.Errorf("%w: activate bundled DSH: %v", ErrInstallFailed, err)
+	}
+	info.Path = launcher
+	return info, nil
+}
+
+func (i Installer) verifyBundledDSH(ctx context.Context, path string, report ProgressReporter) (Info, error) {
+	reportProgress(report, InstallStageVerifying, 0)
+	output, err := i.run(ctx, path, "--version")
+	if err != nil {
+		return Info{}, fmt.Errorf("%w: run bundled DSH: %v%s", ErrVerificationFailed, err, commandOutputSuffix(output))
+	}
+	version, err := ParseVersion(string(output))
+	if err != nil {
+		return Info{}, fmt.Errorf("%w: %v", ErrVerificationFailed, err)
+	}
+	return Info{Path: path, Version: version}, nil
+}
+
+func unpackBundledDSH(ctx context.Context, archive bundledDSHArchive, target string) error {
+	file, err := os.Open(archive.path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	hash := sha256.New()
+	size, err := io.Copy(hash, file)
+	if err != nil {
+		return err
+	}
+	if hex.EncodeToString(hash.Sum(nil)) != archive.digest {
+		return errors.New("bundled DSH checksum mismatch")
+	}
+	files, err := zip.NewReader(file, size)
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(target)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	for _, entry := range files.File {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		rel := filepath.FromSlash(entry.Name)
+		if !filepath.IsLocal(rel) || strings.ContainsAny(entry.Name, "\\:") || !entry.Mode().IsRegular() {
+			return fmt.Errorf("invalid bundled DSH file: %q", entry.Name)
+		}
+		if err := extractBundledDSHFile(root, rel, entry); err != nil {
+			return fmt.Errorf("extract %q: %w", entry.Name, err)
+		}
+	}
+	return nil
+}
+
+func extractBundledDSHFile(root *os.Root, name string, entry *zip.File) error {
+	if err := root.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+		return err
+	}
+	input, err := entry.Open()
+	if err != nil {
+		return err
+	}
+	defer input.Close()
+	output, err := root.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(output, input)
+	return errors.Join(err, output.Close())
+}
+
+func (p Provider) activatedBundledDSH() (string, error) {
+	goos := strings.TrimSpace(p.GOOS)
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	archive, err := findBundledDSH(goos)
+	if err != nil || archive.path == "" {
+		return "", err
+	}
+	root := strings.TrimSpace(os.Getenv(InstallRootEnv))
+	if root == "" {
+		homeDir := p.UserHomeDir
+		if homeDir == nil {
+			homeDir = os.UserHomeDir
+		}
+		home, err := homeDir()
+		if err != nil || strings.TrimSpace(home) == "" {
+			return "", nil
+		}
+		root = filepath.Join(home, ".local", "share", "deepseek-harness")
+	}
+	path := filepath.Join(archive.installDir(root), "dsh.cmd")
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	return validateExecutable(path)
+}

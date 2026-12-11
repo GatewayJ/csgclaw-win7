@@ -1,7 +1,7 @@
 {
   "csgclaw": {
     "repository": "https://github.com/OpenCSGs/csgclaw.git",
-    "commit": "fca7e2cb9533642c3672b8b23c5d61b67aad074e"
+    "commit": "525453e4000ae38403529d8f7c555d9add3d70f4"
   },
   "codex": {
     "repository": "https://github.com/openai/codex.git",
@@ -101,7 +101,7 @@
     "compiler": "NSIS",
     "version": "3.13"
   },
-  "app_version": "0.13.0-beta.3",
+  "app_version": "0.13.0-beta.4",
   "emoji_font": {
     "repository": "https://github.com/googlefonts/noto-emoji",
     "commit": "e20cbc2bbec1926686be9f9bee7d1d2cfa1fea0e",

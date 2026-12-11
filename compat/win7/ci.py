@@ -16,7 +16,8 @@ import tarfile
 import urllib.request
 import zipfile
 
-ROOT = Path(__file__).resolve().parents[2]
+SCRIPT_DIR = Path(__file__).resolve().parent
+ROOT = SCRIPT_DIR.parents[1]
 sys.path.insert(0, str(ROOT))
 from compat.win7.version import normalize
 
@@ -26,8 +27,16 @@ OUTPUT = ROOT / 'dist/compat-release'
 TARGETS = {'win7-amd64': 'macos-15', 'kylin-v10-amd64': 'ubuntu-24.04', 'kylin-v10-arm64': 'ubuntu-24.04-arm'}
 
 
-def run(args, cwd=ROOT, env=None, **kwargs):
-    return subprocess.run([str(a) for a in args], cwd=cwd, env=env, check=True, **kwargs)
+def configure_repo_root(repo_root):
+    global ROOT, COMPAT, CACHE, OUTPUT
+    ROOT = Path(repo_root).resolve()
+    COMPAT = ROOT / 'compat/win7'
+    CACHE = ROOT / '.cache/compat-ci'
+    OUTPUT = ROOT / 'dist/compat-release'
+
+
+def run(args, cwd=None, env=None, **kwargs):
+    return subprocess.run([str(a) for a in args], cwd=ROOT if cwd is None else cwd, env=env, check=True, **kwargs)
 
 
 def digest(path):
@@ -168,7 +177,7 @@ def audit_elf(directory, arch):
 
 def stage_win7(version, env):
     go, runtime = win7_tools()
-    run([sys.executable, COMPAT / 'build-app.py', '--go', go, '--codex-bundle', runtime], env=env)
+    run([sys.executable, SCRIPT_DIR / 'build-app.py', '--repo-root', ROOT, '--go', go, '--codex-bundle', runtime], env=env)
     candidates = list((ROOT / 'dist/win7').glob(f'CSGClaw-Win7-x64-{version}-*-Setup.exe'))
     if len(candidates) != 1:
         raise ValueError('Expected one clean Win7 installer')
@@ -246,13 +255,15 @@ def main():
     sub = parser.add_subparsers(dest='command', required=True)
     p = sub.add_parser('metadata'); p.add_argument('--version', required=True); p.add_argument('--output'); p.add_argument('--target', choices=['all', *TARGETS], default='all')
     p = sub.add_parser('release-metadata'); p.add_argument('--version', required=True); p.add_argument('--output'); p.add_argument('--target', choices=['all', *TARGETS], default='all'); p.add_argument('--publish', action='store_true')
-    p = sub.add_parser('build'); p.add_argument('--version', required=True); p.add_argument('--target', choices=TARGETS, required=True)
+    p = sub.add_parser('build'); p.add_argument('--version', required=True); p.add_argument('--target', choices=TARGETS, required=True); p.add_argument('--repo-root', type=Path)
     args = parser.parse_args()
     if args.command == 'metadata':
         metadata(args.version, args.output, args.target)
     elif args.command == 'release-metadata':
         release_metadata(args.version, args.output, args.target, args.publish)
     else:
+        if args.repo_root:
+            configure_repo_root(args.repo_root)
         build(args.target, args.version)
 
 

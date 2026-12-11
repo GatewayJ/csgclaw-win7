@@ -110,6 +110,17 @@ class ReleaseCITest(unittest.TestCase):
             ci.extract_zip(archive, destination)
         self.assertFalse((self.root / 'escaped').exists())
 
+    def test_configure_repo_root_targets_checked_out_tag_tree(self):
+        original = (ci.ROOT, ci.COMPAT, ci.CACHE, ci.OUTPUT)
+        try:
+            ci.configure_repo_root(self.root)
+            self.assertEqual(ci.ROOT, self.root.resolve())
+            self.assertEqual(ci.COMPAT, self.root.resolve() / 'compat/win7')
+            self.assertEqual(ci.CACHE, self.root.resolve() / '.cache/compat-ci')
+            self.assertEqual(ci.OUTPUT, self.root.resolve() / 'dist/compat-release')
+        finally:
+            ci.ROOT, ci.COMPAT, ci.CACHE, ci.OUTPUT = original
+
     def test_elf_audit_rejects_newer_glibc_and_wrong_architecture(self):
         binary = self.root / 'binary'
         binary.write_bytes(b'\x7fELF\x02\x01' + b'\0' * 12 + struct.pack('<H', 62))

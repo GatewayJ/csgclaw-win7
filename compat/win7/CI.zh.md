@@ -14,7 +14,7 @@ Release 包含安装包、逐目标 SHA-256 校验表、Win7 构建记录及麒�
 ## 已有 tag 的恢复
 
 在 main 上手动运行 Release，指定原 `version`、`publish=true` 和 `target=all`。
-工作流使用当前 main 的恢复逻辑，但各构建 checkout 的源码固定为原 tag 的完整 commit。
+工作流使用当前 main 的恢复与构建编排逻辑，但各构建 checkout 的源码与锁定输入固定为原 tag 的完整 commit。
 不存在的 tag 或只构建单个目标时禁止发布，原 tag 不移动，历史验收结果保持原始范围。
 不设置 `publish` 时只生成当前工作流提交的预览构建及 Actions artifacts，不创建 Release。
 
@@ -41,5 +41,5 @@ DEB 的 control/data 使用 xz 压缩，兼容旧版 dpkg。
 
 源码导出和补丁应用固定 LF 行尾，校验输入在原生 Windows checkout 时也保持固定字节。
 测试进程在启动时固定为 Asia/Shanghai。
-Win7 使用已验证的 macOS 构建主机执行全量 Go、前端与桌面测试，再以固定 Win7 SDK 交叉编译。
+Win7 使用已验证的 macOS 构建主机执行全量 Go 测试、全量桌面测试、TypeScript 类型检查以及 Win7 补丁相关的前端 lint/测试与生产构建，再以固定 Win7 SDK 交叉编译。
 这不会将现代 Windows runner 的测试误称为 Win7 原生验收。

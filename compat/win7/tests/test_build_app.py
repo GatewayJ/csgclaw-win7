@@ -27,3 +27,12 @@ class BuildAppTest(unittest.TestCase):
     def test_missing_git_bash_fails_explicitly(self):
         with self.assertRaisesRegex(ValueError, 'Git for Windows Bash'):
             build.git_bash(ROOT / '.cache/no-git-installation/git.exe')
+
+    def test_web_validation_targets_win7_web_compatibility_and_typecheck(self):
+        source = ROOT / '.cache/win7/csgclaw'
+        commands = build.web_validation_commands(source, 'bash')
+        web_pnpm = (source / 'scripts/web-pnpm.sh').as_posix()
+        self.assertEqual(commands[0], ['bash', web_pnpm, 'exec', 'eslint', *build.WIN7_WEB_LINT_FILES])
+        self.assertEqual(commands[1], ['bash', web_pnpm, 'typecheck'])
+        self.assertEqual(commands[2], ['bash', web_pnpm, 'exec', 'vitest', 'run', *build.WIN7_WEB_TEST_FILES])
+        self.assertFalse(any(cmd[-1] == 'check' for cmd in commands))

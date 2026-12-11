@@ -116,7 +116,23 @@ jobs:
         shell: bash
         env:
           COMPAT_TARGET: ${{ matrix.target }}
-        run: python compat/win7/ci.py build --version "$RELEASE_VERSION" --target "$COMPAT_TARGET"
+          WORKFLOW_SHA: ${{ github.sha }}
+          SOURCE_REF: ${{ needs.prepare.outputs.source_ref }}
+        run: |
+          if [ "$WORKFLOW_SHA" != "$SOURCE_REF" ]; then
+            git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags origin "$WORKFLOW_SHA"
+            runner=".cache/compat-ci/workflow-runner"
+            rm -rf "$runner"
+            mkdir -p "$runner"
+            git -c core.autocrlf=false archive "$WORKFLOW_SHA" \
+              compat/win7/__init__.py \
+              compat/win7/version.py \
+              compat/win7/ci.py \
+              compat/win7/build-app.py | tar -x -C "$runner"
+            python "$runner/compat/win7/ci.py" build --repo-root "$PWD" --version "$RELEASE_VERSION" --target "$COMPAT_TARGET"
+          else
+            python compat/win7/ci.py build --version "$RELEASE_VERSION" --target "$COMPAT_TARGET"
+          fi
       - name: Upload package and verification metadata
         uses: actions/upload-artifact@v4
         with:

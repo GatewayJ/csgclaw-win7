@@ -17,8 +17,6 @@ Release 包含安装包、逐目标 SHA-256 校验表、Win7 构建记录及麒�
 工作流使用当前 main 的恢复与构建编排逻辑，但各构建 checkout 的源码与锁定输入固定为原 tag 的完整 commit。
 不存在的 tag 或只构建单个目标时禁止发布，原 tag 不移动，历史验收结果保持原始范围。
 不设置 `publish` 时只生成当前工作流提交的预览构建及 Actions artifacts，不创建 Release。
-若 macOS ARM64 运行器容量不足，手动触发时可勾选 `win7_intel` 改用 Intel Mac 交叉构建 Win7 x64。
-该选项沿用同一份 Win7 运行时和校验值，按宿主架构选择锁定的 Go SDK，不影响麒麟任务和推送 tag 时的默认构建。
 
 ## 固定依赖
 

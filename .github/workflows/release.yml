@@ -13,6 +13,10 @@ on:
         description: 'Publish all three packages for an existing immutable tag'
         type: boolean
         default: false
+      win7_intel:
+        description: 'Use an Intel Mac for the Win7 cross-build when arm64 runners are unavailable'
+        type: boolean
+        default: false
       target:
         description: 'Manual build target; tag pushes always build all three'
         type: choice
@@ -60,7 +64,7 @@ jobs:
 
   build:
     needs: prepare
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.target == 'win7-amd64' && inputs.win7_intel && 'macos-15-intel' || matrix.runner }}
     timeout-minutes: 90
     strategy:
       fail-fast: false

@@ -1,7 +1,7 @@
 {
   "csgclaw": {
     "repository": "https://github.com/OpenCSGs/csgclaw.git",
-    "commit": "525453e4000ae38403529d8f7c555d9add3d70f4"
+    "commit": "29a84280c2a99f09e3da93438ecda7e606396bf1"
   },
   "codex": {
     "repository": "https://github.com/openai/codex.git",
@@ -14,7 +14,7 @@
     "csgclaw.patch": "1c3396527c250fff6ccece2e52a05d08f8a662b243390ebc4c1a6e5382551699",
     "codex.patch": "c7d7927c1344bda05f8c81cce719a33c52e4b6e3901cf3728db281985d4a0342",
     "previous-desktop-port.patch": "27e44e27c96fb8004eb7690286305d14002d037b167a947a33e6305463491c04",
-    "test-stability.patch": "b6e297ff18802a4b3df9f02e0bd6e4af7d24cff4b5fc2150354cbb49f7181470",
+    "test-stability.patch": "55abff5cd67c9715428b0578bd1da305e7f482a35781901528765283d5279f60",
     "runtime-metadata-win7.patch": "2577ccfe6be26fe0ec59a438c30627bd3f003a7544e3662d71af008419e0cc25",
     "manager-skills-win7.patch": "daa498d0635d177e48d369729ab7b26ca8bf9a4b2dc7c510f0632a6334c88aa4",
     "inherited-job.patch": "bfe4416dcd80d8830fcdaa2c89e37509a4717a26905b775af57ff19d127fc903",

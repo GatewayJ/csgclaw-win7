@@ -59,12 +59,13 @@ def main():
         if target.exists():
             raise ValueError('Win7 DSH overlay conflicts with upstream: ' + str(target.relative_to(SOURCE)))
         shutil.copy2(original, target)
+    # The offline Windows bundle must be selected before querying npm for Node requirements.
     replace(dsh / 'installer.go',
-            '\tnodeRuntime, err := i.resolveNodeRuntime(ctx, installRoot, report)',
+            '\tnodeRequirements, err := i.resolveNodeEnginesRange(ctx, packageName, registry)',
             '\tif info, handled, err := i.installBundledDSH(ctx, installRoot, report); handled || err != nil {\n'
             '\t\treturn info, err\n'
             '\t}\n'
-            '\tnodeRuntime, err := i.resolveNodeRuntime(ctx, installRoot, report)')
+            '\tnodeRequirements, err := i.resolveNodeEnginesRange(ctx, packageName, registry)')
     replace(dsh / 'provider.go',
             'func (p Provider) resolvePath() (string, error) {\n',
             'func (p Provider) resolvePath() (string, error) {\n'

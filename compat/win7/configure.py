@@ -96,6 +96,10 @@ def main():
     (desktop / 'tsconfig.json').write_text(json.dumps(config, indent=2) + '\n', encoding='utf-8', newline='\n')
     for name, target in [('updater.ts','src/main/updater.ts'),('updater.test.ts','src/main/updater.test.ts'),('tsconfig.test.json','tsconfig.test.json')]:
         shutil.copy2(COMPAT / 'desktop' / name, desktop / target)
+    # Electron 22 already includes mediaTypes on the request handler's details.
+    policy = desktop / 'src/main/permissionPolicy.ts'
+    replace(policy, 'import type { MediaAccessPermissionRequest, Session }', 'import type { Session }')
+    replace(policy, 'details as MediaAccessPermissionRequest', 'details')
     replace(desktop / 'src/main/sidecar/childEnvironment.ts', 'path.join(homeDirectory, ".docker", "bin")', 'path.posix.join(homeDirectory, ".docker", "bin")')
     replace(desktop / 'src/main/sidecar/childEnvironment.ts', 'path.join(homeDirectory, ".local", "bin")', 'path.posix.join(homeDirectory, ".local", "bin")')
     environment = desktop / 'src/main/sidecar/childEnvironment.ts'

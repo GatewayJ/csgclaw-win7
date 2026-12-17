@@ -10,10 +10,19 @@ test("Win7 distribution cannot switch channels or start an ordinary update insta
     async () => {
       beforeInstallCalled = true;
     },
+    () => assert.fail("Unexpected Squirrel cleanup notification"),
     "0.9.0",
   );
   const initial = updater.currentStatus();
   updater.startBackgroundChecks();
+  updater.onRendererReady();
+  assert.equal(await updater.getUpdateStorage(), null);
+  for (const kind of ["versions", "cache"] as const) {
+    await assert.rejects(
+      updater.cleanUpdateStorage(kind),
+      /Automatic updates are disabled/,
+    );
+  }
   await updater.setChannel("release");
   await updater.setChannel("beta");
   await updater.checkForUpdates();

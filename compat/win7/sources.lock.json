@@ -1,7 +1,7 @@
 {
   "csgclaw": {
     "repository": "https://github.com/OpenCSGs/csgclaw.git",
-    "commit": "29a84280c2a99f09e3da93438ecda7e606396bf1"
+    "commit": "ea8176c3aa2ef4402848a6da21b559fbcc99efed"
   },
   "codex": {
     "repository": "https://github.com/openai/codex.git",
@@ -22,7 +22,8 @@
     "upstream-sync.patch": "551745a0b59605d407b4124ec2664f00e5f963d73189528685e7e28999fc8236",
     "win7-tls.patch": "9a52c642ff440bfae5ef62602e9071e90accff7c8893ff796430d71137af3a62",
     "feishu-tls.patch": "421e72fb6e4d466f4fc364d13707b5f0689d6d759fafe554a2e8ab9d1f1fd378",
-    "browser-startup-win7.patch": "74b4298720195649ba193f4ef6036526e0e68e0b192b4d98d05787f86f96cc82"
+    "browser-startup-win7.patch": "74b4298720195649ba193f4ef6036526e0e68e0b192b4d98d05787f86f96cc82",
+    "win7-update-storage-test.patch": "0a87c3d3954819f0ac86fff94eeba4cab87aeee9d58d7ce149c811b17c0f3d9c"
   },
   "runtime": {
     "codex.exe": {
@@ -95,7 +96,8 @@
     "windows-workflows.patch",
     "upstream-sync.patch",
     "win7-tls.patch",
-    "browser-startup-win7.patch"
+    "browser-startup-win7.patch",
+    "win7-update-storage-test.patch"
   ],
   "installer": {
     "compiler": "NSIS",

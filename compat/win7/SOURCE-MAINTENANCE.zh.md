@@ -1,6 +1,6 @@
 # Win7 与主仓库的维护约定
 
-当前业务基线为主仓库 `main` 的原始提交 `29a84280c2a99f09e3da93438ecda7e606396bf1`（2026-12-16），Win7 默认构建版本为 `0.13.0-beta.4`。
+当前业务基线为主仓库 `main` 的原始提交 `ea8176c3aa2ef4402848a6da21b559fbcc99efed`（2026-12-17），Win7 默认构建版本为 `0.13.0-beta.4`。
 Git 历史保留主仓库 main 的原始提交时间线，Win7 提交线性追加在选定的上游基线之后。
 Win7 适配提交按原顺序线性 rebase 到该基线之后，不创建 Win7 同步 merge commit。
 除用户授权的 `.github/workflows/release.yml` CI 入口外，所有 `compat/` 以外的跟踪文件与该上游基线完全一致。

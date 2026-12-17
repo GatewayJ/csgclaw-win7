@@ -1,0 +1,32 @@
+--- a/desktop/src/main/windowsUpdateStorage.test.ts
++++ b/desktop/src/main/windowsUpdateStorage.test.ts
+@@ -229,5 +229,5 @@
+ });
+ 
+-test("an unwritable cleanup marker does not block installing a downloaded update", async (t) => {
++test("Win7 ignores a Squirrel installation even when a feed offers an update", async (t) => {
+   const f = fixture(t);
+   f.write("Update.exe");
+@@ -302,12 +302,13 @@
+   );
+   await updater.checkForUpdates();
+-  assert.equal(updater.currentStatus().state, "downloaded");
+-  fs.mkdirSync(path.join(f.root, "profile", "desktop-update-cleanup.json"));
+-  await updater.installDownloadedUpdate(false);
+-  assert.deepEqual(steps, ["notify", "shutdown", "install"]);
+-  assert.equal(updater.currentStatus().state, "downloaded");
+-  assert.deepEqual(diagnostics, [
+-    "desktop-update-cleanup-schedule-failed",
+-    "desktop-update-cleanup-notice-failed",
+-  ]);
++  assert.equal(updater.currentStatus().state, "unsupported");
++  assert.equal(await updater.getUpdateStorage(), null);
++  await assert.rejects(
++    updater.installDownloadedUpdate(false),
++    /Automatic updates are disabled/,
++  );
++  assert.deepEqual(steps, []);
++  assert.deepEqual(diagnostics, []);
++  assert.ok(fs.existsSync(f.previous));
++  assert.ok(fs.existsSync(f.current));
+ });

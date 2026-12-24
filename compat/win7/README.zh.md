@@ -38,6 +38,8 @@ Win7 兼容实现集中在 `compat/win7/`，包括定制 Codex 完整源码。
 构建主机使用 Python 3.12、Node 24、pnpm 11.1.3、make 和 `sources.lock.json` 固定的 NSIS 3.13。
 macOS 可通过 `brew install makensis` 安装 NSIS。
 服务与 CLI 使用 XTLS/go-win7 `patched-1.27.2` 工具链，不降级业务依赖。
+云盘使用同一工具链编译 rclone v1.76.0，并启用 `cmount`。构建脚本根据 `sources.lock.json` 校验 rclone 源码和 WinFsp 2.2.26323 安装程序的 SHA-256。
+`rclone.exe` 和 `winfsp-2.2.26323.msi` 与 `csgclaw.exe` 位于同一目录。后端使用相同的文件名和校验值验证 WinFsp 安装程序。
 飞书 CLI `1.0.97` 也使用同一工具链从校验值固定的官方源码构建，并与固定版本的配套技能一起预装。
 连接器优先导入安装目录中的已校验包，首次连接不再依赖 GitHub 下载或普通 Windows CLI 的系统要求。
 桌面运行时固定为 Electron 22.3.27，Codex 的适配源码完整保存在 `compat/win7/codex`，上游基线为 `rust-v0.149.1`。
@@ -64,7 +66,7 @@ Win7 版关闭普通 Windows 更新渠道，并保留原有安装校验逻辑及
 
 构建入口仅交付完整安装 EXE、SHA-256 校验文件和构建记录，不再生成运行版 ZIP。
 正式构建开始前要求兼容源码已经提交；本机验收可添加 `--allow-dirty`，产物名称会明确带上 `dirty`。
-安装包为当前用户安装全部依赖，创建桌面、开始菜单及控制面板卸载入口，不需要管理员权限。
+CSGClaw 按当前用户安装，创建桌面、开始菜单及控制面板卸载入口。首次挂载云盘时，如果系统缺少 WinFsp，安装驱动需要管理员授权。
 卸载仅删除安装器拥有的程序文件，保留配置、账号、会话、工作区及用户自行添加的文件。
 覆盖安装和卸载前必须从托盘退出 CSGClaw；程序仍占用文件时安装器会停止。
 

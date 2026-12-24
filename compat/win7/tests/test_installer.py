@@ -6,6 +6,7 @@ import tempfile
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location('win7_installer', ROOT / 'compat/win7/build-installer.py')
@@ -26,11 +27,34 @@ class InstallerTest(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b'verified fixture')
             files[name] = installer.digest(path)
+        self.enterContext(patch.dict(installer.WINFSP, sha256=files[installer.WINFSP_PATH]))
         (self.application / 'win7-build.json').write_text(json.dumps({'files': files}))
 
     def test_complete_desktop_is_accepted(self):
         _, files = installer.verified_files(self.application)
         self.assertEqual(set(files), installer.REQUIRED)
+
+    def test_missing_drive_dependencies_are_rejected_even_when_absent_from_manifest(self):
+        manifest = self.application / 'win7-build.json'
+        original = manifest.read_text()
+        for name in ('resources/backend/csgclaw/bin/rclone.exe', installer.WINFSP_PATH,
+                     'resources/backend/csgclaw/LICENSE.rclone'):
+            with self.subTest(name=name):
+                data = json.loads(original)
+                del data['files'][name]
+                manifest.write_text(json.dumps(data))
+                with self.assertRaisesRegex(ValueError, 'Incomplete desktop manifest'):
+                    installer.verified_files(self.application)
+
+    def test_wrong_winfsp_is_rejected_even_with_a_matching_manifest(self):
+        msi = self.application / installer.WINFSP_PATH
+        msi.write_bytes(b'other installer')
+        manifest = self.application / 'win7-build.json'
+        data = json.loads(manifest.read_text())
+        data['files'][installer.WINFSP_PATH] = installer.digest(msi)
+        manifest.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, 'WinFsp installer checksum mismatch'):
+            installer.verified_files(self.application)
 
     def test_missing_ffmpeg_is_rejected(self):
         (self.application / 'ffmpeg.dll').unlink()

@@ -117,6 +117,14 @@
       "LICENSE.noto-emoji": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
     }
   },
+  "rclone": {
+    "version": "v1.76.0",
+    "sha256": "a816befe2ce61320053bc88207ed2cdc1f12c668df3d037f2f08b5942113d5e9"
+  },
+  "winfsp": {
+    "url": "https://github.com/winfsp/winfsp/releases/download/v2.2/winfsp-2.2.26323.msi",
+    "sha256": "36ce01f9eedbbe6842b7fb4bedc79d7d4f71983e8aceb6877b46a07b331c7e19"
+  },
   "feishu_cli": {
     "version": "1.0.97",
     "url": "https://codeload.github.com/larksuite/cli/tar.gz/refs/tags/v1.0.97",

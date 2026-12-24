@@ -45,8 +45,20 @@ def replace(path, before, after):
     path.write_text(text.replace(before, after), encoding='utf-8', newline='\n')
 
 
+def configure_winfsp(source):
+    # The on-demand installer verifies the MSI next to csgclaw.exe.
+    pin = json.loads((COMPAT / 'sources.lock.json').read_text())['winfsp']
+    installer = source / 'internal/winfsp/installer.go'
+    replace(installer, '"winfsp-2.1.25156.msi"', json.dumps(Path(pin['url']).name))
+    replace(installer, '"https://github.com/winfsp/winfsp/releases/download/v2.1/" + InstallerName',
+            json.dumps(pin['url']))
+    replace(installer, '"073a70e00f77423e34bed98b86e600def93393ba5822204fac57a29324db9f7a"',
+            json.dumps(pin['sha256']))
+
+
 def main():
     configure_http_trust(SOURCE)
+    configure_winfsp(SOURCE)
     for overlay, destination in [('api', 'internal/api'), ('connectorcli', 'internal/connectorcli')]:
         for original in (COMPAT / overlay).glob('*.go'):
             target = SOURCE / destination / original.name

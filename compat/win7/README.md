@@ -23,8 +23,8 @@ Use Python 3.12 or newer and the existing supported Node 24/pnpm host tools.
 Prepare a disposable source tree before building.
 
 ```sh
-python3 compat/win7/prepare.py
 python3 compat/win7/prepare.py --codex
+python3 compat/win7/configure.py
 python3 compat/win7/build-backend.py --go /path/to/go-win7/bin/go --codex-bundle /path/to/verified/runtime
 ```
 
@@ -44,6 +44,8 @@ The prepared Codex tree contains `compat/win7/build-macos.sh` and the pinned Win
 The Go toolchain is XTLS/go-win7 `patched-1.27.2`; current Go dependencies are retained.
 The verified runtime set is Codex `rust-v0.149.1` plus our Win7 patch and matching WinPTY DLL/agent/license.
 The backend records the application version, source commit and build time.
+The Win7 Go SDK also builds rclone v1.76.0 with the `cmount` tag. The installer ships `rclone.exe` and the WinFsp 2.2.26323 MSI beside `csgclaw.exe`. Both downloads are pinned in `sources.lock.json`.
+Browsing and transferring files can use rclone directly. Mounting a workspace prompts for administrator approval to install WinFsp if the driver is missing.
 The installer also includes Feishu CLI `1.0.97`, rebuilt from its checksum-pinned official source with the same Win7 Go SDK, and its pinned Skills.
 The connector imports this verified local package before trying an online download, so first connection does not depend on GitHub access or an incompatible ordinary Windows CLI.
 The backend uses the `+local` suffix to preserve the upstream custom-install guard.

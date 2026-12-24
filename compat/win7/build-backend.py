@@ -9,11 +9,30 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from compat.win7 import ci
 from compat.win7.version import app_version
 COMPAT = ROOT / 'compat/win7'
+
+
+def build_drive(go, output, lock, env):
+    version = lock['rclone']['version']
+    archive = ci.download(f'https://proxy.golang.org/github.com/rclone/rclone/@v/{version}.zip',
+                          lock['rclone']['sha256'], f'rclone-{version}.zip')
+    winfsp = lock['winfsp']
+    msi = ci.download(winfsp['url'], winfsp['sha256'], Path(winfsp['url']).name)
+    with tempfile.TemporaryDirectory(dir=ROOT / '.cache/win7') as directory:
+        ci.extract_zip(archive, directory)
+        source = Path(directory) / 'github.com/rclone' / f'rclone@{version}'
+        # The Windows cmount backend loads WinFsp at runtime even with CGO disabled.
+        subprocess.run([go, 'build', '-mod=readonly', '-buildvcs=false', '-trimpath', '-tags', 'cmount',
+                        '-ldflags', '-s -w -X github.com/rclone/rclone/fs.VersionSuffix=',
+                        '-o', output / 'rclone.exe', '.'], cwd=source, env=env, check=True)
+        shutil.copy2(source / 'COPYING', output.parent / 'LICENSE.rclone')
+    shutil.copy2(msi, output / msi.name)
 
 
 def main():
@@ -41,6 +60,7 @@ def main():
              f'-X csgclaw/internal/version.BuildTime={built}')
     for name in ('csgclaw', 'csgclaw-cli'):
         subprocess.run([str(args.go.resolve()), 'build', '-ldflags', flags, '-o', str(output / (name + '.exe')), './cmd/' + name], cwd=source, env=env, check=True)
+    build_drive(args.go.resolve(), output, lock, env)
     for name in ('codex.exe', 'winpty.dll', 'winpty-agent.exe', 'LICENSE.winpty'):
         original = args.codex_bundle / name
         digest = hashlib.sha256(original.read_bytes()).hexdigest()

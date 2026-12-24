@@ -17,12 +17,17 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from compat.win7.version import app_version
 COMPAT = ROOT / 'compat/win7'
+WINFSP = json.loads((COMPAT / 'sources.lock.json').read_text())['winfsp']
+WINFSP_PATH = 'resources/backend/csgclaw/bin/' + Path(WINFSP['url']).name
 REQUIRED = {
     'CSGClaw.exe', 'ffmpeg.dll', 'libEGL.dll', 'libGLESv2.dll', 'LICENSE.noto-emoji',
     'resources/app.asar', 'resources/csgclaw.ico',
     'resources/backend/csgclaw/bin/csgclaw.exe',
     'resources/backend/csgclaw/bin/csgclaw-cli.exe',
     'resources/backend/csgclaw/bin/codex.exe',
+    'resources/backend/csgclaw/bin/rclone.exe',
+    'resources/backend/csgclaw/LICENSE.rclone',
+    WINFSP_PATH,
     'resources/backend/csgclaw/bin/dsh-offline.zip',
     'resources/backend/csgclaw/bin/dsh-offline.sha256',
     'resources/backend/csgclaw/bin/winpty.dll',
@@ -50,6 +55,8 @@ def verified_files(application):
     files = manifest['files']
     if REQUIRED - files.keys():
         raise ValueError('Incomplete desktop manifest: ' + ', '.join(sorted(REQUIRED - files.keys())))
+    if files[WINFSP_PATH] != WINFSP['sha256']:
+        raise ValueError('WinFsp installer checksum mismatch: ' + WINFSP_PATH)
     identities = set()
     for name, expected in files.items():
         safe_path(name)

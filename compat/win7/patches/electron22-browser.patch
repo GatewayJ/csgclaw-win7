@@ -1,0 +1,124 @@
+--- a/desktop/src/main/browserControlServer.ts
++++ b/desktop/src/main/browserControlServer.ts
+@@ -104,6 +104,7 @@
+ }
+
+ export class BrowserControlServer {
++  private readonly sockets = new Set<import("node:net").Socket>();
+   private server: Server | undefined;
+   private originValue = "";
+   private tokenValue = "";
+@@ -128,6 +129,10 @@
+     );
+     const server = createServer((request, response) => {
+       void this.handle(server, request, response);
++    });
++    server.on("connection", (socket) => {
++      this.sockets.add(socket);
++      socket.once("close", () => this.sockets.delete(socket));
+     });
+     await new Promise<void>((resolve, reject) => {
+       const onError = (error: Error) => reject(error);
+@@ -154,7 +159,8 @@
+   dispose(): void {
+     this.disposed = true;
+     this.server?.close();
+-    this.server?.closeAllConnections();
++    for (const socket of this.sockets) socket.destroy();
++    this.sockets.clear();
+     this.server = undefined;
+     // The token dies with the listener so a restarted sidecar cannot reuse it.
+     this.originValue = "";
+--- a/desktop/src/preload/index.ts
++++ b/desktop/src/preload/index.ts
+@@ -2,7 +2,7 @@
+   DesktopBrowserRequest,
+   DesktopBrowserState,
+ } from "../shared/desktopBrowser.types";
+-import { contextBridge, ipcRenderer, webUtils } from "electron";
++import { contextBridge, ipcRenderer } from "electron";
+ import type {
+   DesktopBridge,
+   DesktopDriveDownload,
+@@ -43,7 +43,7 @@
+ } as const;
+
+ const bridge: DesktopBridge = Object.freeze({
+-  getFilePath: (file: File) => webUtils.getPathForFile(file),
++  getFilePath: (file: File) => file.path || "",
+   getWindowState: () => ipcRenderer.invoke(DesktopIPC.getWindowState),
+   onWindowState: (listener: (state: DesktopWindowState) => void) => {
+     const handler = (
+--- a/desktop/src/main/nativeBrowser.ts
++++ b/desktop/src/main/nativeBrowser.ts
+@@ -383,7 +383,7 @@
+     };
+     contents.on("will-frame-navigate", (event) => {
+       if (!event.isMainFrame && !event.url.startsWith("file:")) return;
+-      if (agentOwned && !page.requestedURL && event.url === BLANK_BROWSER_URL)
++      if (agentOwned && !page.requestedURL && url === BLANK_BROWSER_URL)
+         return;
+       try {
+         browserURL(event.url, this.appOrigin());
+@@ -414,13 +414,9 @@
+       }
+       if (page.agentOwned && page.hasBootstrapBlank) {
+         page.hasBootstrapBlank = false;
+-        const history = contents.navigationHistory;
+-        if (
+-          history.getActiveIndex() > 0 &&
+-          history.getEntryAtIndex?.(0)?.url === BLANK_BROWSER_URL
+-        ) {
+-          history.removeEntryAtIndex?.(0);
+-        }
++        // Electron 22 only has clearHistory. At first navigation the
++        // synthetic blank page is the only previous entry.
++        contents.clearHistory();
+       }
+       publish();
+     };
+--- a/desktop/src/main/nativeBrowser.test.ts
++++ b/desktop/src/main/nativeBrowser.test.ts
+@@ -154,6 +154,11 @@
+           return true;
+         },
+       };
++      Object.assign(contents, {
++        canGoBack: () => contents.navigationHistory.activeIndex > 0,
++        canGoForward: () => false,
++        clearHistory: () => contents.navigationHistory.removeEntryAtIndex(0),
++      });
+       contents.isDestroyed = () => contents.destroyed;
+       contents.isLoading = () => false;
+       contents.getURL = () => contents.url;
+@@ -204,6 +209,8 @@
+       },
+       focus: () => {},
+     }),
++    addBrowserView(view: FakeView) { view.setVisible(true); },
++    removeBrowserView(view: FakeView) { view.setVisible(false); },
+     contentView: {
+       children: [] as FakeView[],
+       addChildView(view: FakeView) {
+@@ -233,13 +240,20 @@
+     electron: {
+       ipcMain,
+       session: { fromPartition: makeSession },
+-      WebContentsView: TestWebContentsView,
++      BrowserView: TestWebContentsView,
+     },
+     "./desktopLogger": {
+       logDesktopError: () => {},
+       logDesktopInfo: () => {},
+     },
+   };
++
++  const legacy = {};
++  runInNewContext(
++    fs.readFileSync(path.join(__dirname, "legacyWebContentsView.js"), "utf8"),
++    { exports: legacy, require: (id: string) => stubs[id] ?? require(id) },
++  );
++  stubs["./legacyWebContentsView"] = legacy;
+
+   const loaded = {
+     exports: {} as { NativeBrowserManager: typeof NativeBrowserManager },

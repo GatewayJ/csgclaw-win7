@@ -38,6 +38,7 @@ test("hidden browser tabs detach from the native window and release its input ar
   const owner = windows();
   view.attach(owner.window);
   view.setBounds({ x: 100, y: 80, width: 500, height: 400 });
+  assert.deepEqual(view.getBounds(), { x: 100, y: 80, width: 500, height: 400 });
   assert.equal(owner.children.size, 0);
   view.setVisible(true);
   view.setVisible(true);

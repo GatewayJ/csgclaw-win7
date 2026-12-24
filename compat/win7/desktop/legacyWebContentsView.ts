@@ -31,6 +31,9 @@ export class LegacyWebContentsView {
     this.attached = false;
     this.window = null;
   }
+  getBounds(): Rectangle {
+    return { ...this.bounds };
+  }
   setBounds(bounds: Rectangle): void {
     this.bounds = bounds;
     if (this.attached) this.nativeView.setBounds(bounds);

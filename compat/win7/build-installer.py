@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from compat.win7.version import app_version
 COMPAT = ROOT / 'compat/win7'
+RCLONE_PATH = 'resources/backend/csgclaw/bin/rclone.exe'
 WINFSP = json.loads((COMPAT / 'sources.lock.json').read_text())['winfsp']
 WINFSP_PATH = 'resources/backend/csgclaw/bin/' + Path(WINFSP['url']).name
 REQUIRED = {
@@ -25,7 +26,7 @@ REQUIRED = {
     'resources/backend/csgclaw/bin/csgclaw.exe',
     'resources/backend/csgclaw/bin/csgclaw-cli.exe',
     'resources/backend/csgclaw/bin/codex.exe',
-    'resources/backend/csgclaw/bin/rclone.exe',
+    RCLONE_PATH,
     'resources/backend/csgclaw/LICENSE.rclone',
     WINFSP_PATH,
     'resources/backend/csgclaw/bin/dsh-offline.zip',
@@ -39,6 +40,16 @@ REQUIRED = {
 def digest(path):
     with path.open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def verify_rclone(go, executable, env):
+    # A repackaged desktop can have a valid file manifest but no Windows mount backend.
+    info = json.loads(subprocess.check_output([go, 'version', '-m', '-json', executable], env=env))
+    settings = {entry['Key']: entry['Value'] for entry in info.get('Settings', [])}
+    if (info.get('Path') != 'github.com/rclone/rclone' or settings.get('GOOS') != 'windows'
+            or settings.get('GOARCH') != 'amd64' or 'cmount' not in settings.get('-tags', '').split(',')
+            or not any(dep['Path'] == 'github.com/winfsp/cgofuse' for dep in info.get('Deps', []))):
+        raise ValueError('Expected Windows x64 rclone with cmount and cgofuse: ' + str(executable))
 
 
 def safe_path(name):
@@ -149,6 +160,7 @@ def main():
     for name, expected in lock['go']['source_fingerprints'].items():
         if digest(goroot / name) != expected:
             parser.error('Go SDK does not match the pinned Win7 source: ' + name)
+    verify_rclone(go, files[RCLONE_PATH], env)
     helper = work / 'upgrade.exe'
     subprocess.run([go, 'build', '-trimpath', '-ldflags=-s -w', '-o', helper, '.'], cwd=COMPAT / 'installer', env=env, check=True)
     compiler = subprocess.check_output([args.makensis, '-VERSION'], text=True).strip()

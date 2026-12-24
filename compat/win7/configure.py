@@ -10,7 +10,7 @@ COMPAT = ROOT / 'compat/win7'
 SOURCE = ROOT / '.cache/win7/csgclaw'
 
 
-def configure_http_trust(source):
+def configure_http_trust(source, *, websocket=True):
     lock = json.loads((COMPAT / 'sources.lock.json').read_text())
     for name, expected in lock['http_trust']['files'].items():
         if hashlib.sha256((COMPAT / 'httptrust' / name).read_bytes()).hexdigest() != expected:
@@ -18,7 +18,9 @@ def configure_http_trust(source):
     target = source / 'internal/win7httptrust'
     if target.exists():
         raise ValueError('Win7 HTTPS trust overlay conflicts with upstream')
-    shutil.copytree(COMPAT / 'httptrust', target)
+    # rclone uses HTTP without the Gorilla dependency used by the desktop and Feishu.
+    ignore = None if websocket else shutil.ignore_patterns('websocket_windows.go', 'roots_test.go')
+    shutil.copytree(COMPAT / 'httptrust', target, ignore=ignore)
 
 
 def configure_emoji_fonts(web):
@@ -41,19 +43,39 @@ def configure_emoji_fonts(web):
 def replace(path, before, after):
     text = path.read_text()
     if text.count(before) != 1:
-        raise ValueError(f'Compatibility context changed in {path.relative_to(SOURCE)}: {before[:60]}')
+        raise ValueError(f'Compatibility context changed in {path}: {before[:60]}')
     path.write_text(text.replace(before, after), encoding='utf-8', newline='\n')
+
+
+def configure_rclone(source):
+    configure_http_trust(source, websocket=False)
+    transport = source / 'fs/fshttp/http.go'
+    replace(transport, '\t"github.com/rclone/rclone/lib/rest"\n',
+            '\t_ "github.com/rclone/rclone/internal/win7httptrust"\n'
+            '\t"github.com/rclone/rclone/lib/rest"\n')
+    # NewTransportCustom inherits the default transport, then replaces its TLS
+    # configuration. Keep the Win7 root pool and explicit distrust callback.
+    replace(transport,
+            '\tt.TLSClientConfig = &tls.Config{\n\t\tInsecureSkipVerify: ci.InsecureSkipVerify,\n\t}',
+            '\tif t.TLSClientConfig == nil {\n\t\tt.TLSClientConfig = &tls.Config{}\n'
+            '\t} else {\n\t\tt.TLSClientConfig = t.TLSClientConfig.Clone()\n\t}\n'
+            '\tt.TLSClientConfig.InsecureSkipVerify = ci.InsecureSkipVerify')
+
+
+def winfsp_constants(pin):
+    return (f'\tInstallerName   = {json.dumps(Path(pin["url"]).name)}\n'
+            f'\tInstallerURL    = {json.dumps(pin["url"])}\n'
+            f'\tInstallerSHA256 = {json.dumps(pin["sha256"])}\n')
 
 
 def configure_winfsp(source):
     # The on-demand installer verifies the MSI next to csgclaw.exe.
     pin = json.loads((COMPAT / 'sources.lock.json').read_text())['winfsp']
-    installer = source / 'internal/winfsp/installer.go'
-    replace(installer, '"winfsp-2.1.25156.msi"', json.dumps(Path(pin['url']).name))
-    replace(installer, '"https://github.com/winfsp/winfsp/releases/download/v2.1/" + InstallerName',
-            json.dumps(pin['url']))
-    replace(installer, '"073a70e00f77423e34bed98b86e600def93393ba5822204fac57a29324db9f7a"',
-            json.dumps(pin['sha256']))
+    replace(source / 'internal/winfsp/installer.go',
+            '\tInstallerName   = "winfsp-2.1.25156.msi"\n'
+            '\tInstallerURL    = "https://github.com/winfsp/winfsp/releases/download/v2.1/" + InstallerName\n'
+            '\tInstallerSHA256 = "073a70e00f77423e34bed98b86e600def93393ba5822204fac57a29324db9f7a"\n',
+            winfsp_constants(pin))
 
 
 def main():

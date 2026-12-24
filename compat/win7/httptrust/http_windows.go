@@ -11,56 +11,59 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/gorilla/websocket"
 	"golang.org/x/sys/windows"
 )
 
-func init() {
+// Both default clients use the same snapshot of the Windows certificate stores.
+var win7Roots, win7Blocked = windowsRoots()
+
+func windowsRoots() (*x509.CertPool, blockedCertificates) {
 	version := windows.RtlGetVersion()
 	if version.MajorVersion != 6 || version.MinorVersion != 1 {
-		return
+		return nil, nil
 	}
-	if err := install(); err != nil {
+	blocked := blockedCertificates{}
+	roots, err := loadRoots(blocked)
+	if err != nil {
 		// Leave native certificate verification intact if the local stores cannot
 		// be read. Offline functionality remains available.
 		log.Printf("initialize Win7 HTTPS roots: %v", err)
+		return nil, nil
 	}
+	return roots, blocked
 }
 
-func install() error {
+func loadRoots(blocked blockedCertificates) (*x509.CertPool, error) {
 	var system []*x509.Certificate
-	blocked := blockedCertificates{}
 	for _, scope := range []uint32{windows.CERT_SYSTEM_STORE_CURRENT_USER, windows.CERT_SYSTEM_STORE_LOCAL_MACHINE} {
 		if err := readStore(scope, "Disallowed", func(der []byte) {
 			blocked[sha256.Sum256(der)] = true
 		}); err != nil {
-			return err
+			return nil, err
 		}
 		if err := readStore(scope, "ROOT", func(der []byte) {
 			if cert, err := x509.ParseCertificate(der); err == nil {
 				system = append(system, cert)
 			}
 		}); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	roots, err := rootPool(system, blocked)
-	if err != nil {
-		return err
+	return rootPool(system, blocked)
+}
+
+func init() {
+	if win7Roots == nil {
+		return
 	}
 	base, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
-		return errors.New("default HTTP transport cannot be configured")
+		log.Print("initialize Win7 HTTPS roots: default HTTP transport cannot be configured")
+		return
 	}
 	transport := base.Clone()
-	transport.TLSClientConfig = configureTLS(base.TLSClientConfig, roots, blocked)
+	transport.TLSClientConfig = configureTLS(base.TLSClientConfig, win7Roots, win7Blocked)
 	http.DefaultTransport = transport
-	// The Feishu SDK obtains its gateway URL over HTTP, then connects through
-	// Gorilla's default dialer. Both stages need the same verified roots.
-	dialer := *websocket.DefaultDialer
-	dialer.TLSClientConfig = configureTLS(dialer.TLSClientConfig, roots, blocked)
-	websocket.DefaultDialer = &dialer
-	return nil
 }
 
 func readStore(scope uint32, name string, visit func([]byte)) error {

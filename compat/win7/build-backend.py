@@ -13,7 +13,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from compat.win7 import ci
+from compat.win7 import ci, configure
 from compat.win7.version import app_version
 COMPAT = ROOT / 'compat/win7'
 
@@ -27,6 +27,11 @@ def build_drive(go, output, lock, env):
     with tempfile.TemporaryDirectory(dir=ROOT / '.cache/win7') as directory:
         ci.extract_zip(archive, directory)
         source = Path(directory) / 'github.com/rclone' / f'rclone@{version}'
+        configure.configure_rclone(source)
+        test = Path(directory) / 'https_test.go'
+        shutil.copy2(COMPAT / 'rclone/https_test.go.in', test)
+        host = {k: v for k, v in env.items() if k not in ('GOOS', 'GOARCH')}
+        subprocess.run([go, 'test', '-mod=readonly', test], cwd=source, env=host, check=True)
         # The Windows cmount backend loads WinFsp at runtime even with CGO disabled.
         subprocess.run([go, 'build', '-mod=readonly', '-buildvcs=false', '-trimpath', '-tags', 'cmount',
                         '-ldflags', '-s -w -X github.com/rclone/rclone/fs.VersionSuffix=',
@@ -44,13 +49,16 @@ def main():
     source = ROOT / '.cache/win7/csgclaw'
     if not (source / 'go.mod').is_file():
         parser.error('Run compat/win7/prepare.py first')
+    lock = json.loads((COMPAT / 'sources.lock.json').read_text())
+    installer = source / 'internal/winfsp/installer.go'
+    if not installer.is_file() or configure.winfsp_constants(lock['winfsp']) not in installer.read_text():
+        parser.error('WinFsp settings are out of date. Run prepare.py --codex and configure.py again.')
     env = dict(os.environ, GOTOOLCHAIN='local', GOWORK='off', CGO_ENABLED='0')
     if not args.skip_web:
         subprocess.run(['make', 'build-web'], cwd=source, env=env, check=True)
     output = ROOT / 'dist/win7/backend/csgclaw/bin'
     output.mkdir(parents=True, exist_ok=True)
     env.update(GOOS='windows', GOARCH='amd64')
-    lock = json.loads((COMPAT / 'sources.lock.json').read_text())
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     built = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     # This custom desktop bundle retains the upstream local-install guard;

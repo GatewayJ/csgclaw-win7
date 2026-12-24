@@ -1,0 +1,52 @@
+package rclone_test
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/rclone/rclone/fs/fshttp"
+)
+
+// Exercise the transport used by S3 without requiring a Windows certificate store.
+func TestDriveHTTPS(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer server.Close()
+	original := http.DefaultTransport
+	defer func() { http.DefaultTransport = original }()
+	base := original.(*http.Transport).Clone()
+	pool := x509.NewCertPool()
+	pool.AddCert(server.Certificate())
+	base.TLSClientConfig = &tls.Config{RootCAs: pool}
+	http.DefaultTransport = base
+
+	get := func() error {
+		client := fshttp.NewClientCustom(context.Background(), nil)
+		defer client.CloseIdleConnections()
+		resp, err := client.Get(server.URL)
+		if err == nil {
+			resp.Body.Close()
+		}
+		return err
+	}
+	if err := get(); err != nil {
+		t.Fatalf("rclone lost the configured root pool: %v", err)
+	}
+	base.TLSClientConfig = &tls.Config{RootCAs: x509.NewCertPool()}
+	var unknown x509.UnknownAuthorityError
+	if err := get(); !errors.As(err, &unknown) {
+		t.Fatalf("expected an untrusted server certificate, got %v", err)
+	}
+	blocked := errors.New("explicitly distrusted certificate")
+	base.TLSClientConfig = &tls.Config{
+		RootCAs:          pool,
+		VerifyConnection: func(tls.ConnectionState) error { return blocked },
+	}
+	if err := get(); !errors.Is(err, blocked) {
+		t.Fatalf("rclone lost the distrust callback: %v", err)
+	}
+}

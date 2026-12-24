@@ -56,6 +56,24 @@ class InstallerTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'WinFsp installer checksum mismatch'):
             installer.verified_files(self.application)
 
+    def test_repackaging_requires_a_windows_x64_rclone_with_mount_support(self):
+        executable = self.application / installer.RCLONE_PATH
+        settings = [{'Key': 'GOOS', 'Value': 'windows'}, {'Key': 'GOARCH', 'Value': 'amd64'},
+                    {'Key': '-tags', 'Value': 'cmount'}]
+        info = {'Path': 'github.com/rclone/rclone', 'Deps': [{'Path': 'github.com/winfsp/cgofuse'}],
+                'Settings': settings}
+        invalid = {'wrong program': {'Path': 'other'}, 'no cgofuse': {'Deps': []}}
+        for key in ('GOOS', 'GOARCH', '-tags'):
+            invalid['missing ' + key] = {'Settings': [item for item in settings if item['Key'] != key]}
+        with patch.object(installer.subprocess, 'check_output', return_value=json.dumps(info)) as inspect:
+            installer.verify_rclone('go', executable, {})
+            inspect.assert_called_once_with(['go', 'version', '-m', '-json', executable], env={})
+            for label, change in invalid.items():
+                with self.subTest(label=label):
+                    inspect.return_value = json.dumps({**info, **change})
+                    with self.assertRaisesRegex(ValueError, 'Windows x64 rclone'):
+                        installer.verify_rclone('go', executable, {})
+
     def test_missing_ffmpeg_is_rejected(self):
         (self.application / 'ffmpeg.dll').unlink()
         with self.assertRaisesRegex(ValueError, 'ffmpeg.dll'):

@@ -39,6 +39,7 @@ Win7 兼容实现集中在 `compat/win7/`，包括定制 Codex 完整源码。
 macOS 可通过 `brew install makensis` 安装 NSIS。
 服务与 CLI 使用 XTLS/go-win7 `patched-1.27.2` 工具链，不降级业务依赖。
 云盘使用同一工具链编译 rclone v1.76.0，并启用 `cmount`。构建脚本根据 `sources.lock.json` 校验 rclone 源码和 WinFsp 2.2.26323 安装程序的 SHA-256。
+构建时通过本地 HTTPS 服务验证 rclone 使用的证书配置。生成安装包前检查 `rclone.exe` 的目标平台、`cmount` 编译标签和 cgofuse 依赖。
 `rclone.exe` 和 `winfsp-2.2.26323.msi` 与 `csgclaw.exe` 位于同一目录。后端使用相同的文件名和校验值验证 WinFsp 安装程序。
 飞书 CLI `1.0.97` 也使用同一工具链从校验值固定的官方源码构建，并与固定版本的配套技能一起预装。
 连接器优先导入安装目录中的已校验包，首次连接不再依赖 GitHub 下载或普通 Windows CLI 的系统要求。

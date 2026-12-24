@@ -14,6 +14,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from compat.win7 import ci, configure
+from compat.win7.distribution import rclone_record
 from compat.win7.version import app_version
 COMPAT = ROOT / 'compat/win7'
 
@@ -38,6 +39,8 @@ def build_drive(go, output, lock, env):
                         '-o', output / 'rclone.exe', '.'], cwd=source, env=env, check=True)
         shutil.copy2(source / 'COPYING', output.parent / 'LICENSE.rclone')
     shutil.copy2(msi, output / msi.name)
+    record = rclone_record(lock, ci.digest(output / 'rclone.exe'))
+    (output.parent / 'rclone-build.json').write_text(json.dumps(record, indent=2) + '\n')
 
 
 def main():
@@ -54,6 +57,9 @@ def main():
     if not installer.is_file() or configure.winfsp_constants(lock['winfsp']) not in installer.read_text():
         parser.error('WinFsp settings are out of date. Run prepare.py --codex and configure.py again.')
     env = dict(os.environ, GOTOOLCHAIN='local', GOWORK='off', CGO_ENABLED='0')
+    go = args.go.resolve()
+    goroot = Path(subprocess.check_output([go, 'env', 'GOROOT'], env=env, text=True).strip())
+    ci.verify_win7_go(goroot, lock)
     if not args.skip_web:
         subprocess.run(['make', 'build-web'], cwd=source, env=env, check=True)
     output = ROOT / 'dist/win7/backend/csgclaw/bin'
@@ -67,18 +73,18 @@ def main():
              f'-X csgclaw/internal/version.Commit={commit} '
              f'-X csgclaw/internal/version.BuildTime={built}')
     for name in ('csgclaw', 'csgclaw-cli'):
-        subprocess.run([str(args.go.resolve()), 'build', '-ldflags', flags, '-o', str(output / (name + '.exe')), './cmd/' + name], cwd=source, env=env, check=True)
-    build_drive(args.go.resolve(), output, lock, env)
+        subprocess.run([go, 'build', '-ldflags', flags, '-o', output / (name + '.exe'), './cmd/' + name], cwd=source, env=env, check=True)
+    build_drive(go, output, lock, env)
     for name in ('codex.exe', 'winpty.dll', 'winpty-agent.exe', 'LICENSE.winpty'):
         original = args.codex_bundle / name
         digest = hashlib.sha256(original.read_bytes()).hexdigest()
         if digest != lock['runtime'][name]['sha256']:
             raise ValueError(f'Runtime hash mismatch: {name}; native validation is required before replacing it')
         shutil.copy2(original, output / name)
-    subprocess.run([sys.executable, str(COMPAT / 'build-connectors.py'), '--go', str(args.go.resolve()),
+    subprocess.run([sys.executable, str(COMPAT / 'build-connectors.py'), '--go', go,
                     '--output', str(output / 'connector-packages')], check=True)
     subprocess.run([sys.executable, str(COMPAT / 'build-dsh.py'), '--output', str(output / 'dsh-offline')], check=True)
-    for source, name in [(ROOT / 'LICENSE', 'LICENSE.csgclaw'), (args.go.resolve().parent.parent / 'LICENSE', 'LICENSE.go'), (ROOT / '.cache/win7/codex/LICENSE', 'LICENSE.codex'), (ROOT / '.cache/win7/codex/NOTICE', 'NOTICE.codex')]:
+    for source, name in [(ROOT / 'LICENSE', 'LICENSE.csgclaw'), (goroot / 'LICENSE', 'LICENSE.go'), (ROOT / '.cache/win7/codex/LICENSE', 'LICENSE.codex'), (ROOT / '.cache/win7/codex/NOTICE', 'NOTICE.codex')]:
         shutil.copy2(source, output.parent / name)
     shutil.copy2(COMPAT / 'httptrust/LICENSE.MPL-2.0', output.parent / 'LICENSE.ca-certificates')
     print(output.parent)

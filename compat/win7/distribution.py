@@ -20,6 +20,17 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def rclone_record(lock, executable_sha256):
+    # Record the binary at compilation time, before the desktop manifest can be regenerated.
+    return {
+        'version': lock['rclone']['version'],
+        'source_sha256': lock['rclone']['sha256'],
+        'go': lock['go']['tag'],
+        'ca_sha256': lock['http_trust']['files']['cacert.pem'],
+        'executable_sha256': executable_sha256,
+    }
+
+
 def compatibility_inputs():
     # Respect nested Codex ignore rules so local targets, SDK environments and
     # formatter caches never become distribution inputs.

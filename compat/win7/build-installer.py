@@ -15,10 +15,14 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from compat.win7 import ci
+from compat.win7.distribution import rclone_record
 from compat.win7.version import app_version
 COMPAT = ROOT / 'compat/win7'
+LOCK = json.loads((COMPAT / 'sources.lock.json').read_text())
 RCLONE_PATH = 'resources/backend/csgclaw/bin/rclone.exe'
-WINFSP = json.loads((COMPAT / 'sources.lock.json').read_text())['winfsp']
+RCLONE_RECORD = 'resources/backend/csgclaw/rclone-build.json'
+WINFSP = LOCK['winfsp']
 WINFSP_PATH = 'resources/backend/csgclaw/bin/' + Path(WINFSP['url']).name
 REQUIRED = {
     'CSGClaw.exe', 'ffmpeg.dll', 'libEGL.dll', 'libGLESv2.dll', 'LICENSE.noto-emoji',
@@ -27,6 +31,7 @@ REQUIRED = {
     'resources/backend/csgclaw/bin/csgclaw-cli.exe',
     'resources/backend/csgclaw/bin/codex.exe',
     RCLONE_PATH,
+    RCLONE_RECORD,
     'resources/backend/csgclaw/LICENSE.rclone',
     WINFSP_PATH,
     'resources/backend/csgclaw/bin/dsh-offline.zip',
@@ -82,6 +87,8 @@ def verified_files(application):
     actual = {p.relative_to(application).as_posix() for p in application.rglob('*') if p.is_file()}
     if actual != set(files) | {'win7-build.json'}:
         raise ValueError('Unrecorded files in desktop distribution')
+    if json.loads((application / RCLONE_RECORD).read_text()) != rclone_record(LOCK, files[RCLONE_PATH]):
+        raise ValueError('rclone build record mismatch. Rebuild the Win7 backend and desktop.')
     return manifest, {name: application / name for name in files}
 
 
@@ -131,10 +138,9 @@ def main():
         parser.error('Install NSIS 3 (macOS: brew install makensis) or provide --makensis')
     application = args.application.resolve()
     manifest, files = verified_files(application)
-    lock = json.loads((COMPAT / 'sources.lock.json').read_text())
-    if manifest['version'] != app_version(lock):
+    if manifest['version'] != app_version(LOCK):
         parser.error('Desktop version differs from sources.lock.json; rebuild the desktop first')
-    for name, record in lock['runtime'].items():
+    for name, record in LOCK['runtime'].items():
         if digest(application / 'resources/backend/csgclaw/bin' / name) != record['sha256']:
             parser.error('Unverified Win7 runtime: ' + name)
     commit = manifest['source_commit']
@@ -142,7 +148,7 @@ def main():
         parser.error('Desktop manifest must contain its real full source commit')
     source_order = int(subprocess.check_output(['git', 'show', '-s', '--format=%ct', commit], cwd=ROOT, text=True))
     now = datetime.now(ZoneInfo('Asia/Shanghai'))
-    version = app_version(lock) + '-' + now.strftime('%Y%m%d') + '-' + commit[:8]
+    version = app_version(LOCK) + '-' + now.strftime('%Y%m%d') + '-' + commit[:8]
     dirty = bool(manifest.get('source_dirty')) or bool(subprocess.check_output(
         ['git', 'status', '--porcelain', '--', 'compat/win7'], cwd=ROOT, text=True).strip())
     if dirty and not args.allow_dirty:
@@ -157,16 +163,15 @@ def main():
     go = args.go.resolve()
     env = dict(os.environ, GOOS='windows', GOARCH='amd64', CGO_ENABLED='0', GOTOOLCHAIN='local', GOWORK='off')
     goroot = Path(subprocess.check_output([go, 'env', 'GOROOT'], env=env, text=True).strip())
-    for name, expected in lock['go']['source_fingerprints'].items():
-        if digest(goroot / name) != expected:
-            parser.error('Go SDK does not match the pinned Win7 source: ' + name)
+    ci.verify_win7_go(goroot, LOCK)
     verify_rclone(go, files[RCLONE_PATH], env)
     helper = work / 'upgrade.exe'
     subprocess.run([go, 'build', '-trimpath', '-ldflags=-s -w', '-o', helper, '.'], cwd=COMPAT / 'installer', env=env, check=True)
     compiler = subprocess.check_output([args.makensis, '-VERSION'], text=True).strip()
-    if compiler != 'v' + lock['installer']['version']:
-        parser.error('Use the pinned NSIS compiler: ' + lock['installer']['version'])
-    sources = ['build-installer.py', 'installer.nsi', 'USER.zh.md', 'sources.lock.json', 'installer/main.go', 'installer/go.mod']
+    if compiler != 'v' + LOCK['installer']['version']:
+        parser.error('Use the pinned NSIS compiler: ' + LOCK['installer']['version'])
+    sources = ['build-installer.py', 'ci.py', 'distribution.py', 'installer.nsi', 'USER.zh.md',
+               'sources.lock.json', 'installer/main.go', 'installer/go.mod']
     installer = {
         'compiler': compiler,
         'source_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),

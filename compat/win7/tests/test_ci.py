@@ -112,6 +112,22 @@ class ReleaseCITest(unittest.TestCase):
         with patch.object(ci, 'CACHE', self.root):
             with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
                 ci.download('https://unused.invalid/runtime', '0' * 64, 'runtime.tar.gz')
+            self.assertFalse((cache / 'runtime.tar.gz').exists())
+
+    def test_bad_download_does_not_block_retry_or_replace_verified_cache(self):
+        source = self.root / 'source.zip'
+        source.write_bytes(b'verified')
+        expected = ci.digest(source)
+        source.write_bytes(b'incomplete')
+        with patch.object(ci, 'CACHE', self.root):
+            with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
+                ci.download(source.as_uri(), expected, 'rclone.zip')
+            self.assertEqual(list((self.root / 'downloads').iterdir()), [])
+            source.write_bytes(b'verified')
+            archive = ci.download(source.as_uri(), expected, 'rclone.zip')
+            source.unlink()
+            self.assertEqual(ci.download(source.as_uri(), expected, 'rclone.zip'), archive)
+            self.assertEqual(archive.read_bytes(), b'verified')
 
     def test_toolchain_extraction_rejects_escape_and_preserves_modes(self):
         archive = self.root / 'sdk.zip'

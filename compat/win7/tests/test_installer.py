@@ -28,6 +28,9 @@ class InstallerTest(unittest.TestCase):
             path.write_bytes(b'verified fixture')
             files[name] = installer.digest(path)
         self.enterContext(patch.dict(installer.WINFSP, sha256=files[installer.WINFSP_PATH]))
+        record = self.application / installer.RCLONE_RECORD
+        record.write_text(json.dumps(installer.rclone_record(installer.LOCK, files[installer.RCLONE_PATH])))
+        files[installer.RCLONE_RECORD] = installer.digest(record)
         (self.application / 'win7-build.json').write_text(json.dumps({'files': files}))
 
     def test_complete_desktop_is_accepted(self):
@@ -37,13 +40,37 @@ class InstallerTest(unittest.TestCase):
     def test_missing_drive_dependencies_are_rejected_even_when_absent_from_manifest(self):
         manifest = self.application / 'win7-build.json'
         original = manifest.read_text()
-        for name in ('resources/backend/csgclaw/bin/rclone.exe', installer.WINFSP_PATH,
+        for name in (installer.RCLONE_PATH, installer.RCLONE_RECORD, installer.WINFSP_PATH,
                      'resources/backend/csgclaw/LICENSE.rclone'):
             with self.subTest(name=name):
                 data = json.loads(original)
                 del data['files'][name]
                 manifest.write_text(json.dumps(data))
                 with self.assertRaisesRegex(ValueError, 'Incomplete desktop manifest'):
+                    installer.verified_files(self.application)
+
+    def test_replaced_rclone_is_rejected_after_regenerating_the_desktop_manifest(self):
+        binary = self.application / installer.RCLONE_PATH
+        binary.write_bytes(b'earlier rclone build')
+        manifest = self.application / 'win7-build.json'
+        data = json.loads(manifest.read_text())
+        data['files'][installer.RCLONE_PATH] = installer.digest(binary)
+        manifest.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, 'rclone build record mismatch'):
+            installer.verified_files(self.application)
+
+    def test_repackaging_rejects_stale_rclone_inputs(self):
+        for field in ('version', 'source_sha256', 'go', 'ca_sha256'):
+            with self.subTest(field=field):
+                record = self.application / installer.RCLONE_RECORD
+                manifest = self.application / 'win7-build.json'
+                data = json.loads(manifest.read_text())
+                old = installer.rclone_record(installer.LOCK, data['files'][installer.RCLONE_PATH])
+                old[field] = 'outdated'
+                record.write_text(json.dumps(old))
+                data['files'][installer.RCLONE_RECORD] = installer.digest(record)
+                manifest.write_text(json.dumps(data))
+                with self.assertRaisesRegex(ValueError, 'rclone build record mismatch'):
                     installer.verified_files(self.application)
 
     def test_wrong_winfsp_is_rejected_even_with_a_matching_manifest(self):

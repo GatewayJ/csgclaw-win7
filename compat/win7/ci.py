@@ -13,6 +13,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.request
 import zipfile
 
@@ -47,13 +48,19 @@ def digest(path):
 def download(url, checksum, filename):
     path = CACHE / 'downloads' / filename
     path.parent.mkdir(parents=True, exist_ok=True)
-    if not path.exists():
-        pending = path.with_suffix(path.suffix + '.part')
+    if path.exists():
+        if digest(path) != checksum:
+            path.unlink()
+            raise ValueError('Download checksum mismatch: ' + filename)
+        return path
+    # Publish only verified bytes, even if several builds share this cache.
+    with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+        pending = Path(directory) / path.name
         with urllib.request.urlopen(url, timeout=180) as response, pending.open('wb') as output:
             shutil.copyfileobj(response, output)
+        if digest(pending) != checksum:
+            raise ValueError('Download checksum mismatch: ' + filename)
         pending.replace(path)
-    if digest(path) != checksum:
-        raise ValueError('Download checksum mismatch: ' + filename)
     return path
 
 
@@ -71,6 +78,13 @@ def extract_zip(archive, destination):
                 path.chmod(stat.S_IMODE(mode))
 
 
+def verify_win7_go(goroot, lock):
+    for name, expected in lock['go']['source_fingerprints'].items():
+        path = goroot / name
+        if not path.is_file() or digest(path) != expected:
+            raise ValueError('Go SDK does not match the pinned Win7 source: ' + name)
+
+
 def win7_tools():
     lock = json.loads((COMPAT / 'sources.lock.json').read_text())
     system = {'Windows': 'windows', 'Darwin': 'darwin', 'Linux': 'linux'}[platform.system()]
@@ -85,9 +99,7 @@ def win7_tools():
     if len(executables) != 1:
         raise ValueError('Unexpected Go SDK archive layout')
     go = executables[0]
-    for path, checksum in lock['go']['source_fingerprints'].items():
-        if digest(go.parent.parent / path) != checksum:
-            raise ValueError('Win7 Go SDK source fingerprint mismatch: ' + path)
+    verify_win7_go(go.parent.parent, lock)
     runtime = CACHE / 'runtime'
     if runtime.exists():
         shutil.rmtree(runtime)

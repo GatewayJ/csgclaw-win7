@@ -46,6 +46,7 @@ The verified runtime set is Codex `rust-v0.149.1` plus our Win7 patch and matchi
 The backend records the application version, source commit and build time.
 The Win7 Go SDK also builds rclone v1.76.0 with the `cmount` tag. The installer ships `rclone.exe` and the WinFsp 2.2.26323 MSI beside `csgclaw.exe`. Both downloads are pinned in `sources.lock.json`.
 The build tests rclone's S3 transport against a local HTTPS server. Before packaging, the installer checks the executable's Windows x64 target, `cmount` tag and cgofuse dependency.
+The backend writes `rclone-build.json` beside `LICENSE.rclone`. Repackaging checks the executable digest and the pinned source, Go SDK and CA bundle against that record.
 Browsing and transferring files can use rclone directly. Mounting a workspace prompts for administrator approval to install WinFsp if the driver is missing.
 The installer also includes Feishu CLI `1.0.97`, rebuilt from its checksum-pinned official source with the same Win7 Go SDK, and its pinned Skills.
 The connector imports this verified local package before trying an online download, so first connection does not depend on GitHub access or an incompatible ordinary Windows CLI.

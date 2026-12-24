@@ -40,13 +40,17 @@ class DriveBuildTest(unittest.TestCase):
         self.assertIn(f'InstallerURL    = "{self.lock["winfsp"]["url"]}"', result)
         self.assertIn(f'InstallerSHA256 = "{self.lock["winfsp"]["sha256"]}"', result)
 
-    def test_backend_rejects_unconfigured_winfsp_before_compiling(self):
+    def prepare_backend(self):
         source = self.root / '.cache/win7/csgclaw'
         (source / 'internal/winfsp').mkdir(parents=True)
         (source / 'go.mod').touch()
         shutil.copy2(ROOT / 'internal/winfsp/installer.go', source / 'internal/winfsp')
         self.enterContext(patch.object(backend, 'ROOT', self.root))
         self.enterContext(patch.object(sys, 'argv', ['build-backend.py', '--go', 'go', '--codex-bundle', '.']))
+        return source
+
+    def test_backend_rejects_unconfigured_winfsp_before_compiling(self):
+        self.prepare_backend()
         stderr = self.enterContext(patch.object(sys, 'stderr', io.StringIO()))
         with self.assertRaises(SystemExit):
             backend.main()
@@ -56,6 +60,13 @@ class DriveBuildTest(unittest.TestCase):
         self.archive.write_bytes(b'other source')
         with self.assertRaisesRegex(ValueError, 'Download checksum mismatch: rclone-'):
             backend.build_drive(self.root / 'go', self.root / 'bin', self.lock, {})
+
+    def test_unverified_go_sdk_is_rejected_before_writing_binaries(self):
+        backend.configure.configure_winfsp(self.prepare_backend())
+        with patch.object(backend.subprocess, 'check_output', return_value=str(self.root / 'other-sdk')):
+            with self.assertRaisesRegex(ValueError, 'does not match the pinned Win7 source'):
+                backend.main()
+        self.assertFalse((self.root / 'dist').exists())
 
     def test_build_uses_win7_go_and_ships_the_verified_driver(self):
         version = self.lock['rclone']['version']
@@ -88,6 +99,7 @@ class DriveBuildTest(unittest.TestCase):
             else:
                 self.assertEqual(env['GOOS'], 'windows')
                 self.assertEqual(env['GOARCH'], 'amd64')
+                (output / 'rclone.exe').write_bytes(b'compiled fixture')
 
         with patch.object(backend.subprocess, 'run', side_effect=inspect_source) as run:
             backend.build_drive(go, output, self.lock, {'GOOS': 'windows', 'GOARCH': 'amd64'})
@@ -98,3 +110,9 @@ class DriveBuildTest(unittest.TestCase):
         self.assertEqual(command[command.index('-o') + 1], output / 'rclone.exe')
         self.assertEqual((output / self.msi).read_bytes(), b'installer')
         self.assertEqual((output.parent / 'LICENSE.rclone').read_bytes(), b'license')
+        record = json.loads((output.parent / 'rclone-build.json').read_text())
+        self.assertEqual(record['executable_sha256'], backend.ci.digest(output / 'rclone.exe'))
+        self.assertEqual(record['source_sha256'], self.lock['rclone']['sha256'])
+        self.assertEqual(record['version'], version)
+        self.assertEqual(record['go'], self.lock['go']['tag'])
+        self.assertEqual(record['ca_sha256'], self.lock['http_trust']['files']['cacert.pem'])

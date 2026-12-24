@@ -24,6 +24,24 @@ class ReleaseCITest(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
+    def test_kylin_uses_tag_pins_and_upstream_linux_archives(self):
+        scripts = self.root / 'scripts'
+        scripts.mkdir()
+        (scripts / 'codex-cli-version.txt').write_text('1.2.3\n')
+        pins = scripts / 'codex-cli-checksums.txt'
+        for arch, cpu in [('amd64', 'x86_64'), ('arm64', 'aarch64')]:
+            name = f'codex-package_1.2.3_linux_{arch}.tar.gz'
+            archive = self.root / 'downloads/v1.2.3' / name
+            pins.write_text('a' * 64 + '  ' + name + '\n')
+            with patch.object(ci, 'download', return_value=archive) as fetch:
+                self.assertEqual(ci.kylin_codex_mirror(self.root, arch), (self.root / 'downloads').as_uri())
+                fetch.assert_called_once_with(
+                    f'https://github.com/openai/codex/releases/download/rust-v1.2.3/codex-package-{cpu}-unknown-linux-musl.tar.gz',
+                    'a' * 64, 'v1.2.3/' + name)
+            pins.write_text('')
+            with self.assertRaisesRegex(ValueError, 'checksum'):
+                ci.kylin_codex_mirror(self.root, arch)
+
     def test_versions_and_all_three_targets(self):
         for value in ['v0.10.1', 'v0.10.1-beta.1', '0.10.1-alpha.win7.3']:
             self.assertEqual(normalize(value), value.removeprefix('v'))

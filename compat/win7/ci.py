@@ -45,8 +45,8 @@ def digest(path):
 
 
 def download(url, checksum, filename):
-    CACHE.joinpath('downloads').mkdir(parents=True, exist_ok=True)
     path = CACHE / 'downloads' / filename
+    path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists():
         pending = path.with_suffix(path.suffix + '.part')
         with urllib.request.urlopen(url, timeout=180) as response, pending.open('wb') as output:
@@ -187,6 +187,24 @@ def stage_win7(version, env):
     shutil.copy2(installer.with_suffix('.exe.build.json'), OUTPUT / (name + '.build.json'))
 
 
+def kylin_codex_mirror(source, arch):
+    # Use the tag's pins even when recovering with a newer workflow runner.
+    scripts = source / 'scripts'
+    version = (scripts / 'codex-cli-version.txt').read_text().strip()
+    if not re.fullmatch(r'[0-9]+[.][0-9]+[.][0-9]+', version):
+        raise ValueError('Invalid Codex CLI version')
+    cpu = {'amd64': 'x86_64', 'arm64': 'aarch64'}[arch]
+    name = f'codex-package_{version}_linux_{arch}.tar.gz'
+    checksums = (scripts / 'codex-cli-checksums.txt').read_text().splitlines()
+    matches = [line.split()[0] for line in checksums if line.split()[1:] == [name]]
+    if len(matches) != 1 or not re.fullmatch('[0-9a-f]{64}', matches[0]):
+        raise ValueError('Missing or invalid Codex CLI checksum: ' + name)
+    url = (f'https://github.com/openai/codex/releases/download/rust-v{version}/'
+           f'codex-package-{cpu}-unknown-linux-musl.tar.gz')
+    archive = download(url, matches[0], f'v{version}/{name}')
+    return archive.parent.parent.as_uri()
+
+
 def stage_kylin(version, arch, env):
     source = CACHE / ('kylin-' + arch)
     export_source(source)
@@ -195,6 +213,8 @@ def stage_kylin(version, arch, env):
         run(['git', 'apply', *arguments, COMPAT / 'patches/kylin-packaging.patch'], cwd=source, env=patch_env)
     env = dict(env, CGO_ENABLED='0', VERSION='v' + version + '+local', CSGCLAW_DESKTOP_VERSION='v' + version,
                CSGCLAW_DESKTOP_UPDATE_BASE_URL='', CSGCLAW_DESKTOP_UPDATE_CHANNELS_URL='')
+    if not env.get('CODEX_CLI_DOWNLOAD_BASE_URL'):
+        env['CODEX_CLI_DOWNLOAD_BASE_URL'] = kylin_codex_mirror(source, arch)
     run(['make', 'desktop-package', 'TARGET_OS=linux', 'TARGET_ARCH=' + arch, 'VERSION=v' + version + '+local'], cwd=source, env=env)
     packages = list((source / 'desktop/out/make').rglob('*.deb'))
     if len(packages) != 1:
